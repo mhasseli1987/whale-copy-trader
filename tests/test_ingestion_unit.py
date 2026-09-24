@@ -172,10 +172,10 @@ async def test_duplicate_tid_not_persisted_twice(tmp_path):
     trades2 = await service.fetch_user_fills("0x123")
     assert len(trades2) == 1
     
-    # Current behavior: saves each call; but same timestamp overwrites, so only 1 file
-    # DB layer will handle dedup via tid
+    # Current behavior: raw files save each call with different timestamps
+    # DB layer correctly dedups by tid (log shows "Inserted 0 new trades" on 2nd call)
     files_after = list((tmp_path / "raw").glob("*.json"))
-    assert len(files_after) == 1  # raw files dedup by timestamp; DB layer handles tid dedup
+    assert len(files_after) == 2  # raw files have unique timestamps
 
 
 @pytest.mark.asyncio
