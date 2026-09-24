@@ -1,0 +1,108 @@
+# Whale Copy-Trading Agent Configuration
+# Copy to config.local.yaml and fill in secrets — never commit config.local.yaml
+
+app:
+  name: "whale-copy-trader"
+  env: "paper"  # paper | testnet | live
+  timezone: "UTC"
+
+# Hyperliquid API (public, no auth required for read)
+hyperliquid:
+  base_url: "https://api.hyperliquid.xyz"
+  ws_url: "wss://api.hyperliquid.xyz/ws"
+  # Rate limits: be respectful
+  rest_rate_limit_rps: 10
+  ws_reconnect_delay_sec: 5
+  ws_max_reconnect_delay_sec: 60
+
+# Database (PostgreSQL)
+database:
+  # Use local Postgres or Docker; set in config.local.yaml
+  # url: "postgresql://user:pass@localhost:5432/whale_agent"
+  pool_size: 5
+  max_overflow: 10
+  pool_timeout: 30
+  echo: false
+
+# Ingestion settings
+ingestion:
+  # Which markets to track (empty = all perpetuals)
+  markets: []  # e.g., ["BTC", "ETH", "SOL"]
+  # Snapshot interval for open positions / account states
+  snapshot_interval_sec: 60
+  # Trade history lookback on first run (days)
+  initial_lookback_days: 30
+  # Max trades to fetch per request (API limit)
+  max_trades_per_request: 1000
+
+# Trader tracking
+trader_tracking:
+  # Minimum trade count to consider a trader for analysis
+  min_trade_count: 50
+  # Minimum days of history
+  min_history_days: 30
+  # Top N traders to track actively
+  max_tracked_traders: 100
+  # Re-score interval (hours)
+  rescore_interval_hours: 6
+
+# Risk limits (HARD CODED — never overridden by LLM)
+risk:
+  max_total_capital_usd: 10000
+  max_risk_per_trade_pct: 1.0
+  max_position_size_usd: 2000
+  max_leverage: 3
+  max_simultaneous_positions: 5
+  max_daily_loss_usd: 500
+  max_drawdown_pct: 10.0
+  max_exposure_per_asset_pct: 30.0
+  max_correlated_exposure_pct: 50.0
+  kill_switch_enabled: true
+  slippage_tolerance_bps: 50
+
+# Strategy filters (deterministic)
+strategy:
+  min_trader_win_rate: 0.55
+  min_trader_profit_factor: 1.3
+  max_trader_max_drawdown_pct: 25.0
+  min_trader_sharpe: 1.0
+  min_trade_size_usd: 100
+  max_trade_age_sec: 300  # reject if trade detected too late
+  require_new_position: true  # only copy new positions, not adds/reduces
+
+# Execution (paper mode)
+execution:
+  mode: "paper"  # paper | testnet | live
+  paper_starting_balance_usd: 10000
+  paper_fee_bps: 2.5  # estimated taker fee
+  paper_slippage_bps: 5  # estimated slippage
+
+# Monitoring
+monitor:
+  position_check_interval_sec: 10
+  pnl_update_interval_sec: 5
+  alert_on_risk_breach: true
+  alert_on_position_close: true
+
+# LLM (for reasoning only — never for risk decisions)
+llm:
+  enabled: true
+  provider: "nemotron"  # nemotron | openai | custom
+  model: "nemotron-3-ultra"
+  # base_url and api_key set in config.local.yaml
+  temperature: 0.1
+  max_tokens: 2000
+  # LLM is ONLY used for:
+  # - interpreting trader behavior patterns
+  # - summarizing trading patterns
+  # - identifying unusual behavior
+  # - generating explanations
+  # LLM output NEVER bypasses deterministic risk controls
+
+# Logging
+logging:
+  level: "INFO"
+  format: "json"
+  file: "logs/whale_agent.log"
+  max_size_mb: 100
+  backup_count: 5

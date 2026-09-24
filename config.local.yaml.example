@@ -1,0 +1,12 @@
+# Local overrides — NEVER COMMIT THIS FILE
+# Copy from config.yaml and fill in your values
+
+# database:
+#   url: "postgresql://user:pass@localhost:5432/whale_agent"
+
+# llm:
+#   base_url: "https://integrate.api.nvidia.com/v1"
+#   api_key: "your-nvidia-api-key"
+
+# execution:
+#   mode: "paper"
