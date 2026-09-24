@@ -1,0 +1,12 @@
+{
+  "meta": {
+    "universe": [
+      {"name": "BTC", "szDecimals": 5, "maxLeverage": 40, "onlyIsolated": false},
+      {"name": "ETH", "szDecimals": 4, "maxLeverage": 25, "onlyIsolated": false}
+    ]
+  },
+  "assetCtxs": [
+    {"coin": "BTC", "markPx": "84279.5", "midPx": "84279.5", "oraclePx": "84279.0", "funding": "0.00001", "openInterest": "1000.5", "dayNtlVlm": "50000000", "premium": "0.0001"},
+    {"coin": "ETH", "markPx": "2685.15", "midPx": "2685.15", "oraclePx": "2685.0", "funding": "0.00002", "openInterest": "5000.2", "dayNtlVlm": "30000000", "premium": "0.0002"}
+  ]
+}

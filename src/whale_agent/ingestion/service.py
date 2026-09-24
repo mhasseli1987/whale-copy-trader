@@ -19,7 +19,7 @@ class IngestionService:
 
     def __init__(self, data_dir: Optional[Path] = None) -> None:
         self.cfg = get_config()
-        self.data_dir = data_dir or Path(self.cfg.ingestion.snapshot_interval_sec).parent if False else Path("data/raw")
+        self.data_dir = data_dir or Path("data/raw")
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._client: Optional[HyperliquidClient] = None
 
