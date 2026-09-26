@@ -38,7 +38,59 @@ class TraderTrackingConfig(BaseModel):
     rescore_interval_hours: int = 6
 
 
+class DiscoveryConfig(BaseModel):
+    providers: list[str] = Field(default_factory=lambda: ["database", "configured"])
+    configured_addresses: list[str] = Field(default_factory=list)
+    min_fills: int = 50
+    min_closed_trades: int = 10
+    min_observation_days: float = 30.0
+    max_data_quality_issues: int = 5
+    min_trading_days: int = 7
+
+
+class RankingConfig(BaseModel):
+    # Component weights (must sum to 1.0 for meaningful interpretation)
+    performance_weight: float = 0.30
+    risk_weight: float = 0.25
+    consistency_weight: float = 0.15
+    activity_weight: float = 0.15
+    data_quality_weight: float = 0.15
+
+    # Sample confidence parameters
+    # Confidence = min_trades / (min_trades + half_life_trades)
+    half_life_trades: int = 100  # trades for 50% confidence
+    max_confidence: float = 0.95  # cap to prevent unlimited advantage
+
+    # Normalization parameters
+    # Win rate: linear 0-100% -> 0-1
+    # Profit factor: log scale, cap at pf_cap
+    profit_factor_cap: float = 5.0
+    # Max drawdown: inverse, cap at dd_cap
+    max_drawdown_cap: float = 50.0
+    # Average return: linear, cap at return_cap
+    avg_return_cap: float = 5.0  # 5% per trade
+    # Consistency: based on return std dev
+    return_std_cap: float = 10.0
+    # Activity: log scale for trades per day
+    trades_per_day_cap: float = 10.0
+
+    # Minimum thresholds for eligibility (must match discovery filters)
+    min_closed_trades: int = 10
+    min_observation_days: float = 30.0
+    max_data_quality_issues: int = 5
+    min_trading_days: int = 7
+
+    # Tie-breaking priority
+    tiebreaker_order: list[str] = Field(default_factory=lambda: [
+        "final_score",
+        "sample_confidence",
+        "total_closed_trades",
+        "wallet_address"
+    ])
+
+
 class RiskConfig(BaseModel):
+    # Hard risk limits (Stage 7)
     max_total_capital_usd: float = 10000.0
     max_risk_per_trade_pct: float = 1.0
     max_position_size_usd: float = 2000.0
@@ -47,9 +99,31 @@ class RiskConfig(BaseModel):
     max_daily_loss_usd: float = 500.0
     max_drawdown_pct: float = 10.0
     max_exposure_per_asset_pct: float = 30.0
+    max_exposure_per_trader_pct: float = 20.0
     max_correlated_exposure_pct: float = 50.0
+    min_account_equity_usd: float = 1000.0
     kill_switch_enabled: bool = True
     slippage_tolerance_bps: int = 50
+
+    # Safety overrides (Stage 7 audit fixes) - MUST default to FALSE for fail-closed behavior
+    # allow_trading_without_account_state: If true, permits trading when AccountState is unavailable
+    # (daily-loss/drawdown checks will pass with warning instead of rejecting).
+    # DANGEROUS: Only for controlled simulation/testing. DEFAULT FALSE.
+    allow_trading_without_account_state: bool = False
+    
+    # assume_safe_leverage_when_unknown: If true, permits trading when source leverage is unknown
+    # (leverage check will pass with warning instead of rejecting).
+    # DANGEROUS: Only for controlled simulation/testing. DEFAULT FALSE.
+    assume_safe_leverage_when_unknown: bool = False
+
+    # Sizing configuration (Stage 7)
+    sizing_mode: str = "fixed_notional"  # fixed_notional | percentage_of_equity | proportional_to_source
+    fixed_notional_usd: float = 1000.0
+    equity_percentage_pct: float = 1.0
+    source_proportion_pct: float = 1.0
+    max_proportion_notional_usd: float = 5000.0
+    min_trade_notional_usd: float = 10.0
+    max_trade_notional_usd: float = 2000.0
 
 
 class StrategyConfig(BaseModel):
@@ -62,11 +136,72 @@ class StrategyConfig(BaseModel):
     require_new_position: bool = True
 
 
+class StrategyEngineConfig(BaseModel):
+    # Global enabled flag
+    enabled: bool = True
+
+    # Trader eligibility filters (Stage 5 outputs)
+    min_trader_score: float = 0.5
+    min_sample_confidence: float = 0.5
+
+    # Trade size filters
+    min_trade_notional: float = 10.0
+    max_trade_notional: float = 100000.0
+
+    # Asset filters (empty = all assets supported)
+    supported_assets: list[str] = Field(default_factory=list)
+    blocked_assets: list[str] = Field(default_factory=list)
+
+    # Duplicate protection
+    duplicate_policy: str = "reject_same_tid"  # reject_same_tid | reject_within_window
+    duplicate_window_seconds: int = 300
+
+    # Position context handling
+    allow_position_adds: bool = True
+    allow_position_reduces: bool = True
+    allow_position_closes: bool = True
+    allow_direction_reversals: bool = False
+
+    # Rapid-fire protection
+    rapid_trade_policy: str = "cooldown"  # cooldown | aggregate | reject | none
+    cooldown_seconds: int = 60
+    rapid_trade_window_seconds: int = 300
+    max_trades_per_window: int = 3
+
+    # Position state thresholds
+    position_add_min_notional: float = 5.0
+    position_add_max_size_multiplier: float = 2.0
+    position_reduce_min_notional: float = 5.0
+
+    # Logging and debugging
+    log_rejections: bool = True
+    log_acceptances: bool = True
+
+
+class PaperConfig(BaseModel):
+    """Paper trading configuration (Stage 8)."""
+    enabled: bool = True
+    starting_equity_usd: float = 10000.0
+    execution_model: str = "source_price"  # source_price | source_price_with_slippage
+    slippage_bps: float = 5.0  # basis points
+    fee_bps: float = 2.5  # basis points (taker fee estimate)
+    persist_state: bool = False  # if true, use database for paper state
+
+    # Safety: max concurrent paper positions
+    max_paper_positions: int = 50
+
+    # Idempotency: deduplication window for duplicate tid protection
+    duplicate_tid_window_hours: int = 24
+
+
 class ExecutionConfig(BaseModel):
     mode: str = "paper"
     paper_starting_balance_usd: float = 10000.0
     paper_fee_bps: float = 2.5
     paper_slippage_bps: float = 5.0
+
+    # Paper trading (Stage 8)
+    paper: PaperConfig = Field(default_factory=PaperConfig)
 
 
 class MonitorConfig(BaseModel):
@@ -102,8 +237,11 @@ class AppConfig(BaseModel):
     database: DatabaseConfig = Field(default_factory=DatabaseConfig)
     ingestion: IngestionConfig = Field(default_factory=IngestionConfig)
     trader_tracking: TraderTrackingConfig = Field(default_factory=TraderTrackingConfig)
+    discovery: DiscoveryConfig = Field(default_factory=DiscoveryConfig)
+    ranking: RankingConfig = Field(default_factory=RankingConfig)
     risk: RiskConfig = Field(default_factory=RiskConfig)
     strategy: StrategyConfig = Field(default_factory=StrategyConfig)
+    strategy_engine: StrategyEngineConfig = Field(default_factory=StrategyEngineConfig)
     execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
     monitor: MonitorConfig = Field(default_factory=MonitorConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)

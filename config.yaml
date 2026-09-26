@@ -46,6 +46,52 @@ trader_tracking:
   # Re-score interval (hours)
   rescore_interval_hours: 6
 
+# Whale Discovery
+discovery:
+  # Wallet discovery providers: database, configured
+  providers: ["database", "configured"]
+  # Explicitly configured wallet addresses (if using 'configured' provider)
+  configured_addresses: []
+  # Minimum fills to consider a wallet
+  min_fills: 50
+  # Minimum reconstructed closed trades
+  min_closed_trades: 10
+  # Minimum observation period (days)
+  min_observation_days: 30.0
+  # Maximum acceptable data quality issues
+  max_data_quality_issues: 5
+  # Minimum trading activity days
+  min_trading_days: 7
+
+# Trader Ranking
+ranking:
+  # Component weights (sum to 1.0)
+  performance_weight: 0.30
+  risk_weight: 0.25
+  consistency_weight: 0.15
+  activity_weight: 0.15
+  data_quality_weight: 0.15
+
+  # Sample confidence parameters
+  half_life_trades: 100      # trades for 50% confidence
+  max_confidence: 0.95       # cap to prevent unlimited advantage
+
+  # Normalization parameters
+  profit_factor_cap: 5.0
+  max_drawdown_cap: 50.0
+  avg_return_cap: 5.0
+  return_std_cap: 10.0
+  trades_per_day_cap: 10.0
+
+  # Minimum thresholds for eligibility (must match discovery filters)
+  min_closed_trades: 10
+  min_observation_days: 30.0
+  max_data_quality_issues: 5
+  min_trading_days: 7
+
+  # Tie-breaking priority
+  tiebreaker_order: ["final_score", "sample_confidence", "total_closed_trades", "wallet_address"]
+
 # Risk limits (HARD CODED — never overridden by LLM)
 risk:
   max_total_capital_usd: 10000
@@ -56,11 +102,33 @@ risk:
   max_daily_loss_usd: 500
   max_drawdown_pct: 10.0
   max_exposure_per_asset_pct: 30.0
+  max_exposure_per_trader_pct: 20.0
   max_correlated_exposure_pct: 50.0
+  min_account_equity_usd: 1000
   kill_switch_enabled: true
   slippage_tolerance_bps: 50
 
-# Strategy filters (deterministic)
+  # Safety overrides (Stage 7 audit fixes) - MUST default to FALSE for fail-closed behavior
+  # allow_trading_without_account_state: If true, permits trading when AccountState is unavailable
+  # (daily-loss/drawdown checks will pass with warning instead of rejecting).
+  # DANGEROUS: Only for controlled simulation/testing. DEFAULT FALSE.
+  allow_trading_without_account_state: false
+  
+  # assume_safe_leverage_when_unknown: If true, permits trading when source leverage is unknown
+  # (leverage check will pass with warning instead of rejecting).
+  # DANGEROUS: Only for controlled simulation/testing. DEFAULT FALSE.
+  assume_safe_leverage_when_unknown: false
+
+  # Sizing configuration (Stage 7)
+  sizing_mode: "fixed_notional"  # fixed_notional | percentage_of_equity | proportional_to_source
+  fixed_notional_usd: 1000.0
+  equity_percentage_pct: 1.0
+  source_proportion_pct: 1.0
+  max_proportion_notional_usd: 5000.0
+  min_trade_notional_usd: 10.0
+  max_trade_notional_usd: 2000.0
+
+# Strategy filters (deterministic) - Stage 5 trader eligibility
 strategy:
   min_trader_win_rate: 0.55
   min_trader_profit_factor: 1.3
@@ -70,12 +138,65 @@ strategy:
   max_trade_age_sec: 300  # reject if trade detected too late
   require_new_position: true  # only copy new positions, not adds/reduces
 
+# Strategy Engine (Stage 6) - deterministic copy-trading signals
+strategy_engine:
+  # Global enabled flag
+  enabled: true
+
+  # Trader eligibility filters
+  min_trader_score: 0.5
+  min_sample_confidence: 0.5
+
+  # Trade size filters
+  min_trade_notional: 10.0
+  max_trade_notional: 100000.0
+
+  # Asset filters
+  supported_assets: []  # empty = all assets supported
+  blocked_assets: []    # empty = no blocked assets
+
+  # Duplicate protection
+  duplicate_policy: "reject_same_tid"  # reject_same_tid | reject_within_window
+  duplicate_window_seconds: 300  # 5 minutes
+
+  # Position context handling
+  allow_position_adds: true
+  allow_position_reduces: true
+  allow_position_closes: true
+  allow_direction_reversals: false
+
+  # Rapid-fire protection
+  rapid_trade_policy: "cooldown"  # cooldown | aggregate | reject
+  cooldown_seconds: 60
+  rapid_trade_window_seconds: 300
+  max_trades_per_window: 3
+
+  # Position state thresholds
+  position_add_min_notional: 5.0
+  position_add_max_size_multiplier: 2.0
+  position_reduce_min_notional: 5.0
+
+  # Logging and debugging
+  log_rejections: true
+  log_acceptances: true
+
 # Execution (paper mode)
 execution:
   mode: "paper"  # paper | testnet | live
   paper_starting_balance_usd: 10000
   paper_fee_bps: 2.5  # estimated taker fee
   paper_slippage_bps: 5  # estimated slippage
+
+  # Paper trading (Stage 8)
+  paper:
+    enabled: true
+    starting_equity_usd: 10000.0
+    execution_model: "source_price"  # source_price | source_price_with_slippage
+    slippage_bps: 5.0
+    fee_bps: 2.5
+    persist_state: false
+    max_paper_positions: 50
+    duplicate_tid_window_hours: 24
 
 # Monitoring
 monitor:
