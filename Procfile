@@ -1,0 +1,1 @@
+web: python -m whale_agent.cli start

@@ -4,6 +4,7 @@ Loads config.yaml and optionally config.local.yaml (gitignored).
 """
 from pathlib import Path
 from typing import Any, Dict, Optional
+import os
 import yaml
 from pydantic import BaseModel, Field
 
@@ -288,7 +289,7 @@ _config: Optional[AppConfig] = None
 
 
 def load_config(config_path: Optional[Path] = None, local_path: Optional[Path] = None) -> AppConfig:
-    """Load configuration from YAML files."""
+    """Load configuration from YAML files, with env var overrides."""
     global _config
 
     if config_path is None:
@@ -303,6 +304,18 @@ def load_config(config_path: Optional[Path] = None, local_path: Optional[Path] =
         with open(local_path, "r", encoding="utf-8") as f:
             local_data: Dict[str, Any] = yaml.safe_load(f) or {}
         _deep_merge(data, local_data)
+
+    # Override database.url from environment variable if set
+    db_url = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
+    if db_url:
+        if "database" not in data or not isinstance(data["database"], dict):
+            data["database"] = {}
+        # Ensure async driver prefix for SQLAlchemy async engine
+        if db_url.startswith("postgresql://"):
+            db_url = db_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+        elif db_url.startswith("postgres://"):
+            db_url = db_url.replace("postgres://", "postgresql+asyncpg://", 1)
+        data["database"]["url"] = db_url
 
     _config = AppConfig(**data)
     return _config

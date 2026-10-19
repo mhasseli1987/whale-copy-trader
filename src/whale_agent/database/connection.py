@@ -18,6 +18,15 @@ _engine = None
 _session_factory = None
 
 
+def _normalize_db_url(db_url: str) -> str:
+    """Ensure the URL has the correct async driver prefix."""
+    if db_url.startswith("postgresql://"):
+        return db_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    if db_url.startswith("postgres://"):
+        return db_url.replace("postgres://", "postgresql+asyncpg://", 1)
+    return db_url
+
+
 def get_engine():
     """Get or create the async engine."""
     global _engine
@@ -27,6 +36,8 @@ def get_engine():
         if not db_url:
             # Default to SQLite for development
             db_url = "sqlite+aiosqlite:///./data/whale_agent.db"
+        else:
+            db_url = _normalize_db_url(db_url)
         _engine = create_async_engine(
             db_url,
             echo=cfg.database.echo,
@@ -35,6 +46,23 @@ def get_engine():
             pool_timeout=cfg.database.pool_timeout,
         )
     return _engine
+
+
+def reset_engine() -> None:
+    """Reset the engine (e.g., after DATABASE_URL change)."""
+    global _engine, _session_factory
+    if _engine is not None:
+        try:
+            import asyncio
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                asyncio.ensure_future(_engine.dispose())
+            else:
+                loop.run_until_complete(_engine.dispose())
+        except Exception:
+            pass
+    _engine = None
+    _session_factory = None
 
 
 def get_session_factory() -> async_sessionmaker[AsyncSession]:

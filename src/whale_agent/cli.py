@@ -179,8 +179,12 @@ async def run_paper_agent(
     from whale_agent.pipeline.service import LiveSignalPipeline
     from whale_agent.ingestion.ws_listener import WebSocketListener, run_websocket_listener
     from whale_agent.monitoring.health import HealthMonitor
+    from whale_agent.database.connection import init_db, close_db
 
     stop_event = stop_event or asyncio.Event()
+
+    # Initialize database (creates tables; supports SQLite + PostgreSQL)
+    await init_db()
 
     pipeline = LiveSignalPipeline()
     # Use run_websocket_listener which reads subscription_mode from config
@@ -216,6 +220,10 @@ async def run_paper_agent(
         try:
             await listener_task
         except asyncio.CancelledError:
+            pass
+        try:
+            await close_db()
+        except Exception:
             pass
         write_status(
             {
