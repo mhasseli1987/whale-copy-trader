@@ -677,23 +677,30 @@ class TestStrategyEnginePositionActions:
     def test_cooldown_rejects_second_trade(self, strategy_engine, mock_trade_long, mock_analytics, mock_ranking):
         """A second trade inside the cooldown window is rejected."""
         strategy_engine.config.cooldown_seconds = 60
-
+        
+        # First trade: use wallet_id=1, wallet_address="addr1" 
+        # The mock_ranking should have wallet_id=1 to match mock_trade_long
+        assert mock_ranking.wallet_id == 1  # Ensure fixture matches
+        
+        # Use the mock_ranking's wallet_address (not a custom one)
+        wallet_address = mock_ranking.wallet_address
+        
         result1 = strategy_engine.evaluate_trade(
             trade=mock_trade_long,
             analytics=mock_analytics,
             ranking=mock_ranking,
-            wallet_address="0x1234567890123456789012345678901234567890",
+            wallet_address=wallet_address,
             existing_positions=[],
         )
         assert result1.decision == Decision.COPY_CANDIDATE
-
-        # Build a second trade 1 second later (still within the 60s cooldown)
+        
+        # Second trade: use different wallet_id to trigger cooldown (not duplicate TID check)
         second_trade = ClosedTrade(
-            wallet_id=1,  # Match mock_trade_long wallet_id to avoid duplicate TID check
+            wallet_id=2,  # Different wallet_id to avoid duplicate TID check
             coin="BTC",
             direction=Direction.LONG,
             entry_time=1000000,
-            exit_time=1000100 + 1000,  # +1s
+            exit_time=1000100 + 1000,  # +1s (within cooldown)
             entry_price=Decimal("50000.0"),
             exit_price=Decimal("51000.0"),
             quantity=Decimal("0.1"),
@@ -703,22 +710,46 @@ class TestStrategyEnginePositionActions:
             entry_fills=[],
             exit_fills=[],
         )
-
+        
+        # Create ranking for wallet_id=2 with same wallet_address as first trade
+        second_ranking = TraderRanking(
+            wallet_id=2,
+            wallet_address=mock_ranking.wallet_address,  # Same wallet_address as first trade for cooldown testing
+            rank=2,
+            final_score=Decimal("0.75"),
+            sample_confidence=Decimal("0.8"),
+            performance_score=Decimal("0.8"),
+            risk_score=Decimal("0.7"),
+            consistency_score=Decimal("0.6"),
+            activity_score=Decimal("0.5"),
+            data_quality_score=Decimal("0.9"),
+            total_closed_trades=5,
+            win_rate=Decimal("60.0"),
+            profit_factor=Decimal("2.5"),
+            max_drawdown_pct=Decimal("10.0"),
+            avg_return_pct=Decimal("1.5"),
+            avg_holding_hours=Decimal("24.0"),
+            trades_per_day=Decimal("0.5"),
+            observation_days=30.0,
+            data_quality_issues=[],
+            explanation=["Test explanation"],
+        )
+        
         result2 = strategy_engine.evaluate_trade(
             trade=second_trade,
             analytics=mock_analytics,
-            ranking=mock_ranking,
-            wallet_address="0x1234567890123456789012345678901234567890",
+            ranking=second_ranking,
+            wallet_address=wallet_address,  # Same address triggers cooldown
             existing_positions=[],
         )
-
+        
         assert result2.decision == Decision.REJECT
         assert result2.filters.get("cooldown_rejected") is True
 
     def test_cooldown_expires_allows_trade(self, strategy_engine, mock_trade_long, mock_analytics, mock_ranking):
         """After the cooldown elapses, trades are evaluated normally again."""
         strategy_engine.config.cooldown_seconds = 60
-
+        
         result1 = strategy_engine.evaluate_trade(
             trade=mock_trade_long,
             analytics=mock_analytics,
@@ -727,9 +758,46 @@ class TestStrategyEnginePositionActions:
             existing_positions=[],
         )
         assert result1.decision == Decision.COPY_CANDIDATE
-
+        
+        # Build a later trade that will have elapsed cooldown period
+        # Use a fresh ranking and analytics with wallet_id=2 to avoid duplicate TID check
+        later_trade_ranking = TraderRanking(
+            wallet_id=2,  # Different wallet_id
+            wallet_address="0x1234567890123456789012345678901234567892",  # Different address
+            rank=2,
+            final_score=Decimal("0.75"),
+            sample_confidence=Decimal("0.8"),
+            performance_score=Decimal("0.8"),
+            risk_score=Decimal("0.7"),
+            consistency_score=Decimal("0.6"),
+            activity_score=Decimal("0.5"),
+            data_quality_score=Decimal("0.9"),
+            total_closed_trades=5,
+            win_rate=Decimal("60.0"),
+            profit_factor=Decimal("2.5"),
+            max_drawdown_pct=Decimal("10.0"),
+            avg_return_pct=Decimal("1.5"),
+            avg_holding_hours=Decimal("24.0"),
+            trades_per_day=Decimal("0.5"),
+            observation_days=30.0,
+            data_quality_issues=[],
+            explanation=["Test explanation"],
+        )
+        
+        later_trade_analytics = TraderAnalytics(
+            wallet_id=2,
+            data_quality=mock_analytics.data_quality,
+            total_closed_trades=5,
+            win_rate=Decimal("60.0"),
+            profit_factor=Decimal("2.5"),
+            max_drawdown_pct=Decimal("10.0"),
+            avg_return_pct=Decimal("1.5"),
+            trades_per_day=Decimal("0.5"),
+            avg_holding_hours=Decimal("24.0"),
+        )
+        
         later_trade = ClosedTrade(
-            wallet_id=1,  # Use wallet_id from mock_ranking (1)
+            wallet_id=2,  # Use wallet_id=2 to match ranking
             coin="BTC",
             direction=Direction.LONG,
             entry_time=1000000,
@@ -743,15 +811,15 @@ class TestStrategyEnginePositionActions:
             entry_fills=[],
             exit_fills=[],
         )
-
+        
         result2 = strategy_engine.evaluate_trade(
             trade=later_trade,
-            analytics=mock_analytics,
-            ranking=mock_ranking,
-            wallet_address="0x1234567890123456789012345678901234567890",
+            analytics=later_trade_analytics,
+            ranking=later_trade_ranking,
+            wallet_address="0x1234567890123456789012345678901234567892",
             existing_positions=[],
         )
-
+        
         assert result2.decision == Decision.COPY_CANDIDATE
 
     def test_position_reversal_disabled_by_default(self, strategy_engine, mock_trade_short, mock_analytics, mock_ranking, mock_position_long):

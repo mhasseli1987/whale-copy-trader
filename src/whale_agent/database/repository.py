@@ -7,7 +7,7 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from whale_agent.database.models import Wallet, Trade, Position, AccountSnapshot
+from whale_agent.database.models import Wallet, Trade, Position, AccountSnapshot, ProcessedTid, PortfolioState
 
 if TYPE_CHECKING:
     from whale_agent.ingestion.hyperliquid_client import Trade as HLTrade
@@ -191,3 +191,107 @@ class AccountSnapshotRepository:
             .limit(1)
         )
         return result.scalar_one_or_none()
+
+
+class PortfolioStateRepository:
+    """Portfolio state persistence for Stage 14."""
+    
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+    
+    async def save(self, portfolio_state: PortfolioState) -> None:
+        """Save portfolio state to database."""
+        self.session.add(portfolio_state)
+        await self.session.flush()
+    
+    async def get_latest_by_wallet(self, wallet_id: int) -> Optional[PortfolioState]:
+        """Get the latest portfolio state for a wallet."""
+        from sqlalchemy import select, desc
+        result = await self.session.execute(
+            select(PortfolioState)
+            .where(PortfolioState.wallet_id == wallet_id)
+            .order_by(desc(PortfolioState.updated_at))
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+    
+    async def get_by_session(self, wallet_id: int, session_id: str) -> Optional[PortfolioState]:
+        """Get portfolio state by wallet and session ID."""
+        result = await self.session.execute(
+            select(PortfolioState)
+            .where(
+                PortfolioState.wallet_id == wallet_id,
+                PortfolioState.session_id == session_id
+            )
+        )
+        return result.scalar_one_or_none()
+    
+    async def exists(self, wallet_id: int, session_id: str) -> bool:
+        """Check if portfolio state exists for wallet and session."""
+        state = await self.get_by_session(wallet_id, session_id)
+        return state is not None
+    
+    async def get_all_sessions_by_wallet(self, wallet_id: int) -> List[str]:
+        """Get all session IDs for a wallet."""
+        from sqlalchemy import select, distinct
+        result = await self.session.execute(
+            select(distinct(PortfolioState.session_id))
+            .where(PortfolioState.wallet_id == wallet_id)
+        )
+        return list(result.scalars().all())
+    
+    async def cleanup_old_sessions(self, wallet_id: int, keep_sessions: List[str]) -> int:
+        """Delete portfolio states for a wallet except the ones to keep."""
+        from sqlalchemy import delete
+        # First get all existing session IDs
+        existing_sessions = await self.get_all_sessions_by_wallet(wallet_id)
+        # Delete those not in keep_sessions
+        sessions_to_delete = set(existing_sessions) - set(keep_sessions)
+        
+        if not sessions_to_delete:
+            return 0
+        
+        delete_stmt = delete(PortfolioState).where(
+            PortfolioState.wallet_id == wallet_id,
+            PortfolioState.session_id.in_(list(sessions_to_delete))
+        )
+        result = await self.session.execute(delete_stmt)
+        await self.session.flush()
+        return result.rowcount or 0
+
+
+class ProcessedTidRepository:
+    """Processed TID CRUD operations for duplicate protection (Stage 10)."""
+    
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+    
+    async def is_processed(self, tid: int) -> bool:
+        """Check if a TID has been processed."""
+        result = await self.session.execute(select(ProcessedTid).where(ProcessedTid.tid == tid))
+        return result.scalar_one_or_none() is not None
+    
+    async def mark_processed(self, tid: int, coin: str, wallet_id: int) -> bool:
+        """Mark a TID as processed. Returns True if newly inserted."""
+        # Check if already exists
+        existing = await self.is_processed(tid)
+        if existing:
+            return False
+        
+        try:
+            processed_tid = ProcessedTid(
+                tid=tid,
+                coin=coin,
+                wallet_id=wallet_id,
+            )
+            self.session.add(processed_tid)
+            await self.session.flush()
+            return True
+        except IntegrityError:
+            await self.session.rollback()
+            return False
+    
+    async def load_all_tids(self) -> List[int]:
+        """Load all processed TIDs from database."""
+        result = await self.session.execute(select(ProcessedTid.tid))
+        return [row[0] for row in result.fetchall()]

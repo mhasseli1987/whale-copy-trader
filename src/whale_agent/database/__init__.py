@@ -1,6 +1,3 @@
-"""
-Database package for Whale Copy-Trading Agent.
-"""
 from whale_agent.database.connection import (
     Base,
     get_engine,
@@ -9,12 +6,14 @@ from whale_agent.database.connection import (
     init_db,
     close_db,
 )
-from whale_agent.database.models import Wallet, Trade, Position, AccountSnapshot
+from whale_agent.database.models import Wallet, Trade, Position, AccountSnapshot, ProcessedTid, PortfolioState
 from whale_agent.database.repository import (
     WalletRepository,
     TradeRepository,
     PositionRepository,
     AccountSnapshotRepository,
+    ProcessedTidRepository,
+    PortfolioStateRepository,
 )
 
 __all__ = [
@@ -28,8 +27,12 @@ __all__ = [
     "Trade",
     "Position",
     "AccountSnapshot",
+    "ProcessedTid",
+    "PortfolioState",
     "WalletRepository",
     "TradeRepository",
     "PositionRepository",
     "AccountSnapshotRepository",
+    "ProcessedTidRepository",
+    "PortfolioStateRepository",
 ]

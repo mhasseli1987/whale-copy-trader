@@ -158,8 +158,8 @@ class HyperliquidClient:
         self._ws = await websockets.connect(
             self.cfg.ws_url,
             ping_interval=20,
-            ping_timeout=10,
-            close_timeout=10,
+            ping_timeout=30,
+            close_timeout=30,
         )
         logger.info("WebSocket connected to Hyperliquid")
 

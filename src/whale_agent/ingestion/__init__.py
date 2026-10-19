@@ -9,6 +9,7 @@ from whale_agent.ingestion.hyperliquid_client import (
     parse_markets,
 )
 from whale_agent.ingestion.service import IngestionService
+from whale_agent.ingestion.ws_listener import WebSocketListener, run_websocket_listener
 
 __all__ = [
     "HyperliquidClient",
@@ -17,4 +18,6 @@ __all__ = [
     "UserState",
     "parse_markets",
     "IngestionService",
+    "WebSocketListener",
+    "run_websocket_listener",
 ]

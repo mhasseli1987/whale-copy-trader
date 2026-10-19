@@ -194,7 +194,7 @@ execution:
     execution_model: "source_price"  # source_price | source_price_with_slippage
     slippage_bps: 5.0
     fee_bps: 2.5
-    persist_state: false
+    persist_state: true
     max_paper_positions: 50
     duplicate_tid_window_hours: 24
 
@@ -204,6 +204,31 @@ monitor:
   pnl_update_interval_sec: 5
   alert_on_risk_breach: true
   alert_on_position_close: true
+
+# Stage 9 - Live Signal Pipeline Configuration
+pipeline:
+  enabled: true
+  # Wallets to track for live fills (empty = all tracked wallets)
+  tracked_wallets: []
+  # WebSocket subscription mode: "userFills" (per wallet) or "trades" (per coin)
+  subscription_mode: "userFills"
+  # Coins to subscribe to if subscription_mode is "trades"
+  subscribed_coins: ["BTC", "ETH", "SOL"]
+  # Retry configuration for temporary API/WebSocket errors
+  max_retries: 3
+  retry_delay_sec: 2
+  # Logging level for pipeline events
+  log_level: "INFO"
+  # Whether to persist pipeline results to database
+  persist_results: false
+
+# Stage 12 - Health Monitoring Configuration
+health:
+  enabled: true
+  # Log health status periodically (seconds, 0 = disabled)
+  log_interval_sec: 60
+  # Include detailed stats in health response
+  include_details: true
 
 # LLM (for reasoning only — never for risk decisions)
 llm:

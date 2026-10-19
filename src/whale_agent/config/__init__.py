@@ -185,7 +185,7 @@ class PaperConfig(BaseModel):
     execution_model: str = "source_price"  # source_price | source_price_with_slippage
     slippage_bps: float = 5.0  # basis points
     fee_bps: float = 2.5  # basis points (taker fee estimate)
-    persist_state: bool = False  # if true, use database for paper state
+    persist_state: bool = False  # if true, use database for paper state = False  # if true, use database for paper state
 
     # Safety: max concurrent paper positions
     max_paper_positions: int = 50
@@ -211,6 +211,25 @@ class MonitorConfig(BaseModel):
     alert_on_position_close: bool = True
 
 
+class PipelineConfig(BaseModel):
+    """Stage 9 - Live Signal Pipeline Configuration."""
+    enabled: bool = True
+    tracked_wallets: list[str] = Field(default_factory=list)
+    subscription_mode: str = "userFills"  # userFills | trades
+    subscribed_coins: list[str] = Field(default_factory=lambda: ["BTC", "ETH", "SOL"])
+    max_retries: int = 3
+    retry_delay_sec: int = 2
+    log_level: str = "INFO"
+    persist_results: bool = False
+
+
+class HealthConfig(BaseModel):
+    """Stage 12 - Health Monitoring Configuration."""
+    enabled: bool = True
+    log_interval_sec: int = 60
+    include_details: bool = True
+
+
 class LLMConfig(BaseModel):
     enabled: bool = True
     provider: str = "nemotron"
@@ -219,6 +238,20 @@ class LLMConfig(BaseModel):
     api_key: Optional[str] = None
     temperature: float = 0.1
     max_tokens: int = 2000
+
+
+class ExchangeCredentialsConfig(BaseModel):
+    """Stage 19 — production exchange credentials.
+
+    Loaded from config for forward compatibility, but NEVER used at this
+    stage: live trading is deliberately disabled and no client may place
+    real orders with these values.
+    """
+
+    api_key: Optional[str] = None
+    api_secret: Optional[str] = None
+    passphrase: Optional[str] = None
+    wallet_address: Optional[str] = None
 
 
 class LoggingConfig(BaseModel):
@@ -244,7 +277,10 @@ class AppConfig(BaseModel):
     strategy_engine: StrategyEngineConfig = Field(default_factory=StrategyEngineConfig)
     execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
     monitor: MonitorConfig = Field(default_factory=MonitorConfig)
+    pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
+    health: HealthConfig = Field(default_factory=HealthConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
+    exchange: ExchangeCredentialsConfig = Field(default_factory=ExchangeCredentialsConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
 
@@ -293,3 +329,32 @@ def reset_config() -> None:
     """Reset config (mainly for testing)."""
     global _config
     _config = None
+
+
+from whale_agent.config.runtime import (  # noqa: E402
+    MODE_ENV_VAR,
+    RuntimeMode,
+    RuntimeSettings,
+    ValidationIssue,
+    config_check_report,
+    has_errors,
+    is_secret_key,
+    load_runtime_settings,
+    redact_config,
+    redact_url,
+    redact_value,
+    validate_config,
+)
+
+__all__ = [
+    "AppConfig", "HyperliquidConfig", "DatabaseConfig", "IngestionConfig",
+    "TraderTrackingConfig", "DiscoveryConfig", "RankingConfig", "RiskConfig",
+    "StrategyConfig", "StrategyEngineConfig", "PaperConfig", "ExecutionConfig",
+    "MonitorConfig", "PipelineConfig", "HealthConfig", "LLMConfig",
+    "ExchangeCredentialsConfig", "LoggingConfig",
+    "load_config", "get_config", "reset_config",
+    "MODE_ENV_VAR", "RuntimeMode", "RuntimeSettings", "ValidationIssue",
+    "config_check_report", "has_errors", "is_secret_key",
+    "load_runtime_settings", "redact_config", "redact_url", "redact_value",
+    "validate_config",
+]
