@@ -402,6 +402,29 @@ class LiveSignalPipeline:
             self._wallet_positions[key] = []
         return self._wallet_positions[key]
     
+    async def _persist_whale_fill(self, trade: Trade, address: str) -> None:
+        """
+        Persist the source whale wallet and its fill (Stage 9 persist_results).
+        
+        Ensures the wallets/trades tables are populated so discovery and
+        ranking have data. Failures are non-blocking (logged only).
+        """
+        if not get_config().pipeline.persist_results:
+            return
+        if not address or address == "unknown":
+            return
+        try:
+            from whale_agent.database.repository import (
+                WalletRepository,
+                TradeRepository,
+            )
+            async with get_session() as session:
+                wallet = await WalletRepository(session).get_or_create(address)
+                await TradeRepository(session).upsert_trades([trade], wallet.id)
+                await session.commit()
+        except Exception as e:
+            logger.warning(f"[Pipeline] persist fill failed (non-blocking): {e}")
+
     async def process_fill(
         self,
         trade: Trade,
@@ -445,6 +468,9 @@ class LiveSignalPipeline:
                 f"price={trade.px} | size={trade.sz} | "
                 f"source_price={fill.price} | timestamp={fill.timestamp}"
             )
+            
+            # Step 1b: Persist whale wallet + trade so discovery/ranking see it
+            await self._persist_whale_fill(trade, address)
             
             # Step 2: Reconstruct trade
             closed_trade = self.reconstruct_trade(fill, address)

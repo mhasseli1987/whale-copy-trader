@@ -207,8 +207,12 @@ class StrategyEngine:
         cooldown_sec = self.config.cooldown_seconds
 
         # Check duplicate TID (this should happen BEFORE cooldown to prevent multiple trades from same source)
+        # Key: the real fill TID when available — NOT wallet_id (wallet-level
+        # keying wrongly rejected every 2nd+ trade from the same wallet).
+        fills = getattr(trade, "entry_fills", None) or []
+        trade_key = fills[-1].tid if fills else trade.wallet_id
         if self.config.duplicate_policy == "reject_same_tid":
-            if trade.wallet_id in self.processed_tids:
+            if trade_key in self.processed_tids:
                 reasons.append("Duplicate trade ID rejected")
                 filters["duplicate_tid"] = True
                 filters["duplicate_tid_rejected"] = True
@@ -240,11 +244,11 @@ class StrategyEngine:
 
         # Record this trade (only for valid decisions, not rejections)
         # This happens AFTER all checks to ensure valid trades are tracked
-        self.processed_tids.add(trade.wallet_id)
-        self.duplicate_tracker.record_tid(trade.wallet_id)
+        self.processed_tids.add(trade_key)
+        self.duplicate_tracker.record_tid(trade_key)
 
         # Add duplicate filter info (now showing the current state after recording)
-        filters["duplicate_tid"] = trade.wallet_id in self.processed_tids
+        filters["duplicate_tid"] = trade_key in self.processed_tids
         filters["rapid_trade_detected"] = False
 
         return {"valid": True, "reasons": reasons, "filters": filters}

@@ -430,7 +430,7 @@ class TestPipelineConfig:
         
         assert hasattr(cfg, 'pipeline')
         assert cfg.pipeline.enabled is True
-        assert cfg.pipeline.subscription_mode == "userFills"
+        assert cfg.pipeline.subscription_mode == "trades"
         assert "BTC" in cfg.pipeline.subscribed_coins
         assert cfg.pipeline.max_retries == 3
         assert cfg.pipeline.retry_delay_sec == 2

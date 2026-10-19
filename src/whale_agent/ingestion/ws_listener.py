@@ -211,7 +211,13 @@ class WebSocketListener:
             sz = float(fill.get("sz", 0))
             time_ms = int(fill.get("time", 0))
             tid = int(fill.get("tid", 0))
+            # "trades" channel sends users: [taker, maker] (list),
+            # "userFills" channel sends user: "0x..." (string)
             user = fill.get("user", "")
+            if not user:
+                users = fill.get("users")
+                if isinstance(users, list) and users:
+                    user = users[0]
             
             if not all([coin, side, time_ms, tid, user]):
                 logger.warning(f"Incomplete fill data: {fill}")
