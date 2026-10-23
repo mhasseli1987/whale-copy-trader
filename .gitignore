@@ -30,6 +30,7 @@ logs/
 data/cache/
 data/raw/
 state/
+reports/
 
 # Editor / OS
 .vscode/
