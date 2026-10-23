@@ -1,0 +1,16 @@
+# Streamlit configuration for the Hermes dashboard (ui/app.py)
+# Dark theme tokens below are mirrored by the CSS design system in ui/app.py.
+#
+# Server binding / CORS flags are intentionally NOT set here so local runs keep
+# Streamlit's defaults. Proxied preview servers pass them on the command line.
+
+[theme]
+base = "dark"
+primaryColor = "#2f81f7"
+backgroundColor = "#070b12"
+secondaryBackgroundColor = "#0d1420"
+textColor = "#e8eef7"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false
