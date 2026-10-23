@@ -193,6 +193,10 @@ async def run_paper_agent(
 
     loaded = await pipeline.load_processed_tids_from_db()
 
+    # Restore the paper portfolio (so simulated equity/positions survive a
+    # restart when execution.paper.persist_state is enabled). Paper only.
+    await pipeline.paper_engine.load_persistent_state()
+
     write_status(
         {
             "state": "running",

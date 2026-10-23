@@ -362,24 +362,30 @@ class TestCLI:
     def test_start_launches_paper_pipeline_only(self, tmp_status, caplog):
         settings = load_runtime_settings(env={MODE_ENV_VAR: "paper"})
         listener = MagicMock()
-        listener.start = AsyncMock()
-        listener.stop = AsyncMock()
         pipeline = MagicMock()
         pipeline.load_processed_tids_from_db = AsyncMock(return_value=7)
-
+        pipeline.paper_engine.load_persistent_state = AsyncMock()
+        # The CLI starts the listener via run_websocket_listener (which builds
+        # its own WebSocketListener), not via listener.start(). The listener
+        # task stops the agent once it is actually running.
         stop = asyncio.Event()
-        stop.set()
+
+        async def _fake_listener(**_kwargs):
+            stop.set()
+
+        run_listener = AsyncMock(side_effect=_fake_listener)
 
         with patch("whale_agent.pipeline.service.LiveSignalPipeline", Mock(return_value=pipeline)), \
              patch("whale_agent.ingestion.ws_listener.WebSocketListener", Mock(return_value=listener)), \
+             patch("whale_agent.ingestion.ws_listener.run_websocket_listener", run_listener), \
              patch("whale_agent.monitoring.health.HealthMonitor", Mock()), \
              caplog.at_level(logging.INFO, logger="whale_agent.cli"):
             rc = asyncio.run(cli.run_paper_agent(settings, stop_event=stop))
 
         assert rc == 0
         pipeline.load_processed_tids_from_db.assert_awaited_once()
-        listener.start.assert_awaited_once()
-        listener.stop.assert_awaited_once()
+        pipeline.paper_engine.load_persistent_state.assert_awaited_once()
+        run_listener.assert_awaited_once()
 
         recorded = json.loads(tmp_status.read_text(encoding="utf-8"))
         assert recorded["state"] == "stopped"

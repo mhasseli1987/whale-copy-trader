@@ -3,7 +3,7 @@ Database models for Whale Copy-Trading Agent.
 """
 from __future__ import annotations
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 from sqlalchemy import (
     BigInteger,
@@ -270,4 +270,7 @@ class PortfolioState(Base):
             closed_positions_data=json.dumps(data["closed_positions_data"], default=default_serializer),
             orders_data=json.dumps(data["orders_data"], default=default_serializer),
             seen_tids_data=json.dumps(data["seen_tids_data"], default=default_serializer),
+            # Must be set explicitly: leaving it None makes SQLAlchemy send
+            # NULL on UPDATE and the NOT NULL constraint rejects the save.
+            updated_at=datetime.now(timezone.utc),
         )

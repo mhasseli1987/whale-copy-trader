@@ -79,34 +79,50 @@ class PaperExecutionEngine:
 
     def _load_state_from_dict(self, state: dict) -> None:
         """Load portfolio state from dictionary."""
+        from decimal import Decimal, InvalidOperation
+
+        def _dec(value: Any, default: str = "0") -> Decimal:
+            """JSON round-trips Decimals as floats; normalize back to Decimal."""
+            if isinstance(value, Decimal):
+                return value
+            try:
+                return Decimal(str(value if value is not None else default))
+            except (InvalidOperation, ValueError, TypeError):
+                return Decimal(default)
+
         # Reconstruct the portfolio from saved state
         # Restore portfolio state
-        self.portfolio.starting_equity_usd = state.get("starting_equity_usd", self.config.starting_equity_usd)
-        self.portfolio.cash_usd = state.get("cash_usd", self.config.starting_equity_usd)
-        self.portfolio.realized_pnl = state.get("realized_pnl", 0.0)
-        self.portfolio.unrealized_pnl = state.get("unrealized_pnl", 0.0)
-        self.portfolio.total_exposure_usd = state.get("total_exposure_usd", 0.0)
-        self.portfolio.trade_count = state.get("trade_count", 0)
-        self.portfolio.winning_trades = state.get("winning_trades", 0)
-        self.portfolio.losing_trades = state.get("losing_trades", 0)
-        self.portfolio.last_update_ms = state.get("last_update_ms", 0)
+        self.portfolio.starting_equity_usd = _dec(
+            state.get("starting_equity_usd"), str(self.config.starting_equity_usd)
+        )
+        self.portfolio.cash_usd = _dec(
+            state.get("cash_usd"), str(self.config.starting_equity_usd)
+        )
+        self.portfolio.realized_pnl = _dec(state.get("realized_pnl"))
+        self.portfolio.unrealized_pnl = _dec(state.get("unrealized_pnl"))
+        self.portfolio.total_exposure_usd = _dec(state.get("total_exposure_usd"))
+        self.portfolio.trade_count = int(state.get("trade_count") or 0)
+        self.portfolio.winning_trades = int(state.get("winning_trades") or 0)
+        self.portfolio.losing_trades = int(state.get("losing_trades") or 0)
+        self.portfolio.last_update_ms = int(state.get("last_update_ms") or 0)
         
         # Restore open positions from saved data
         open_positions_data = state.get("open_positions_data", {})
         self.portfolio.open_positions.clear()
         for coin, pos_data in open_positions_data.items():
             from whale_agent.execution.models import PaperPosition
+            mark = pos_data.get("mark_price")
             position = PaperPosition(
                 position_id=pos_data.get("position_id", f"pos_{coin}"),
                 coin=pos_data.get("coin", coin),
                 wallet_address=pos_data.get("wallet_address", "0x123"),
                 source_tids=pos_data.get("source_tids", []),
-                quantity=pos_data.get("quantity", 0.0),
-                avg_entry_price=pos_data.get("avg_entry_price", 0.0),
-                total_notional=pos_data.get("total_notional", 0.0),
-                realized_pnl=pos_data.get("realized_pnl", 0.0),
-                unrealized_pnl=pos_data.get("unrealized_pnl", 0.0),
-                mark_price=pos_data.get("mark_price"),
+                quantity=_dec(pos_data.get("quantity")),
+                avg_entry_price=_dec(pos_data.get("avg_entry_price")),
+                total_notional=_dec(pos_data.get("total_notional")),
+                realized_pnl=_dec(pos_data.get("realized_pnl")),
+                unrealized_pnl=_dec(pos_data.get("unrealized_pnl")),
+                mark_price=None if mark is None else _dec(mark),
                 mark_price_ts=pos_data.get("mark_price_ts"),
                 opened_at=pos_data.get("opened_at", 0),
                 updated_at=pos_data.get("updated_at", 0),
@@ -119,17 +135,18 @@ class PaperExecutionEngine:
         self.portfolio.closed_positions.clear()
         for pos_data in closed_positions_data:
             from whale_agent.execution.models import PaperPosition
+            mark = pos_data.get("mark_price")
             position = PaperPosition(
                 position_id=pos_data.get("position_id", ""),
                 coin=pos_data.get("coin", ""),
                 wallet_address=pos_data.get("wallet_address", ""),
                 source_tids=pos_data.get("source_tids", []),
-                quantity=pos_data.get("quantity", 0.0),
-                avg_entry_price=pos_data.get("avg_entry_price", 0.0),
-                total_notional=pos_data.get("total_notional", 0.0),
-                realized_pnl=pos_data.get("realized_pnl", 0.0),
-                unrealized_pnl=pos_data.get("unrealized_pnl", 0.0),
-                mark_price=pos_data.get("mark_price"),
+                quantity=_dec(pos_data.get("quantity")),
+                avg_entry_price=_dec(pos_data.get("avg_entry_price")),
+                total_notional=_dec(pos_data.get("total_notional")),
+                realized_pnl=_dec(pos_data.get("realized_pnl")),
+                unrealized_pnl=_dec(pos_data.get("unrealized_pnl")),
+                mark_price=None if mark is None else _dec(mark),
                 mark_price_ts=pos_data.get("mark_price_ts"),
                 opened_at=pos_data.get("opened_at", 0),
                 updated_at=pos_data.get("updated_at", 0),
@@ -141,11 +158,21 @@ class PaperExecutionEngine:
         orders_data = state.get("orders_data", {})
         self.portfolio.orders.clear()
         # Note: Orders restoration is simplified - in reality would need to reconstruct PaperOrder objects
-        
-        # Restore seen tids
+
+        # Restore seen tids (idempotency): rebuild tid -> order_id mapping from
+        # the saved orders so a restart never re-copies an old signal.
         seen_tids_data = state.get("seen_tids_data", set())
         self._tid_seen.clear()
-        # Note: tid restoration is simplified - would need to reconstruct from order objects
+        if isinstance(orders_data, dict):
+            for order_id, o in orders_data.items():
+                if isinstance(o, dict) and o.get("source_tid") is not None:
+                    self._tid_seen[int(o["source_tid"])] = o.get("order_id", order_id)
+        if isinstance(seen_tids_data, (set, list)):
+            for tid in seen_tids_data:
+                try:
+                    self._tid_seen.setdefault(int(tid), f"restored_{int(tid)}")
+                except (TypeError, ValueError):
+                    continue
         
         print(f"Loaded persistent state: {state.get('starting_equity_usd')} equity with {len(self.portfolio.open_positions)} open positions")
 
@@ -158,14 +185,23 @@ class PaperExecutionEngine:
             from whale_agent.database import get_session, PortfolioStateRepository
             async with get_session() as session:
                 repo = PortfolioStateRepository(session)
-                
-                # Check if state already exists for this session
-                if await repo.exists(wallet_id, self._session_id):
-                    # Update existing state
-                    await repo.save(self._create_portfolio_state(wallet_id))
-                else:
-                    # Create new state entry
-                    await repo.save(self._create_portfolio_state(wallet_id))
+                new_state = self._create_portfolio_state(wallet_id)
+                existing = await repo.get_by_session(wallet_id, self._session_id)
+                if existing is None:
+                    await repo.save(new_state)
+                    return
+                # ONE row per (wallet, session): update it in place. Inserting
+                # again would create duplicates and later reads would fail.
+                for attr in (
+                    "starting_equity_usd", "cash_usd", "realized_pnl",
+                    "unrealized_pnl", "total_exposure_usd", "trade_count",
+                    "winning_trades", "losing_trades", "last_update_ms",
+                    "open_positions_data", "closed_positions_data",
+                    "orders_data", "seen_tids_data", "updated_at",
+                ):
+                    if hasattr(new_state, attr):
+                        setattr(existing, attr, getattr(new_state, attr))
+                await session.flush()
         except Exception as e:
             # If persistence fails, continue without saving
             print(f"Warning: Failed to save persistent state: {e}")
@@ -246,7 +282,10 @@ class PaperExecutionEngine:
             }
         
         seen_tids_data = set(self._tid_seen.keys())
-        
+
+        # Imported here (same pattern as save/load) to keep DB imports lazy.
+        from whale_agent.database.models import PortfolioState
+
         return PortfolioState.from_dict(
             wallet_id=wallet_id,
             session_id=self._session_id,

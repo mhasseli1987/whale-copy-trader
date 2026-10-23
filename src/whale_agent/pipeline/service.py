@@ -607,6 +607,9 @@ class LiveSignalPipeline:
             if event is PipelineEvent.PAPER_EXECUTED:
                 self.stats.paper_executed += 1
                 self.stats.successful_paths += 1
+                # Persist the paper portfolio so dashboards / scheduled
+                # reports can read real state, and restarts keep it.
+                await self._persist_paper_state()
             elif event is PipelineEvent.GATEWAY_EXECUTED:
                 self.stats.gateway_executed += 1
                 self.stats.successful_paths += 1
@@ -675,6 +678,18 @@ class LiveSignalPipeline:
             return PipelineEvent.GATEWAY_REJECTED
         return PipelineEvent.GATEWAY_FAILED
     
+    async def _persist_paper_state(self) -> None:
+        """Persist the paper portfolio after a fill (non-blocking).
+
+        Failure here must never stop trading: it is only observability.
+        """
+        try:
+            await self.paper_engine.save_persistent_state()
+        except Exception as exc:  # noqa: BLE001 — report, never break the loop
+            logger.warning(
+                f"[Pipeline] paper state persistence failed: {sanitize_message(str(exc))}"
+            )
+
     def _record_gateway_result(self, result: ExecutionResult, tid: int) -> None:
         """Store the last gateway outcome for health/monitoring."""
         self._last_gateway_result = result.to_dict()
