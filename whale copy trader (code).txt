@@ -1,0 +1,213 @@
+# سند انتقال پروژه Hermes — Whale Copy Trader
+### برای تحویل به هوش مصنوعی جدید (Z.ai)
+
+این سند کل ماجرا، وضعیت فعلی و گام‌های بعدی را پوشش می‌دهد. بعد از خواندنش باید بتوانی بدون توضیح اضافی از کاربر، کار را ادامه دهی.
+
+---
+
+## ۱. خلاصه پروژه
+
+**Whale Copy-Trader (نام داخلی: Hermes)** یک ایجنت پایتون است که:
+
+- کیف‌پول‌های بزرگ (نهنگ‌ها) را در صرافی غیرمتمرکز **Hyperliquid** رصد می‌کند (HTTP poller + WebSocket)
+- معاملات آنها را جمع‌آوری، بازسازی و رتبه‌بندی می‌کند (discovery + ranking)
+- سیگنال کپی‌ترید تولید می‌کند (analysis + pipeline)
+- در حالت **PAPER** اجرا می‌شود: معاملات شبیه‌سازی‌شده در پورتفولیوی مجازی، **بدون پول واقعی**
+
+مجری اصلی: **کاربر روی ویندوز ۱۱ شخصی خودش.** برنامه‌ریزی شده یک نسخه ابری هم داشته باشد (هنوز مستقر نشده).
+
+---
+
+## ۲. نحوه تعامل با کاربر — خیلی مهم
+
+1. **همه پاسخ‌ها فارسی و راست‌چین باشد.**
+2. **مختصر** جواب بده؛ از توضیح طولانی و اصطلاحات فنی پرهیز کن.
+3. **مرحله‌به‌مرحله: در هر پیام فقط یک مرحله بده.**
+4. **تا کاربر نگوید مرحله قبل انجام شد، سراغ مرحله بعد نرو.**
+5. کاربر **توسعه‌دهنده حرفه‌ای نیست.** دستورها باید **کپی‌پذیر و دقیق** باشند: کدام پنجره، کدام پوشه، چه دستوری. کاربر خروجی را کپی و همین‌جا پیست می‌کند.
+6. **کار فنی را خودت انجام بده** (بازسازی، تست و کدنویسی را روی محیط خودت انجام بده، بعد روی گیت push کن). کاربر فقط دستورهای ساده ویندوزی را اجرا می‌کند. بارها گفته: «خودت باید حل کنی، نه اینکه من همش کپی کنم.»
+
+این قوانین در فایل `CLAUDE.md` ریپو هم ثبت است.
+
+---
+
+## ۳. دسترسی‌ها و مسیرها
+
+- **مخزن گیت:** github.com/mhasseli1987/whale-copy-trader (branch: main) — همه کدها همین‌جاست؛ ریپو را بخوان.
+- **مسیر پروژه روی سیستم کاربر:** `C:\Users\win11\whale copy trader\whale-copy-trader` (توجه: در مسیر فاصله هست).
+- **ایمیل گزارش:** Gmail SMTP از `.env` محلی کاربر (SMTP_HOST=smtp.gmail.com، پورت 587، App Password) — **همین حالا کار می‌کند؛ دست نزن.**
+- **امنیت:** هرگز `.env` یا کلید خصوصی را کامیت نکن. کلید خصوصی هیچ‌جا ذخیره نشده؛ پروژه فقط paper است.
+
+---
+
+## ۴. ساختار پروژه
+
+```
+whale-copy-trader/
+├── src/whale_agent/
+│   ├── cli.py                  # نقطه شروع: python -m whale_agent.cli start → run_paper_agent
+│   ├── config/                 # بارگذاری config.yaml + .env (load_config, runtime.py)
+│   ├── database/               # SQLAlchemy async: connection, models, repository (Wallet/Trade/Position/AccountSnapshot)
+│   ├── ingestion/              # hyperliquid_client + ws_listener (WebSocket) + service (orjson)
+│   ├── discovery/              # کشف نهنگ‌ها از دیتابیس/آدرس‌های تنظیمشده
+│   ├── ranking/                # امتیازدهی نهنگ‌ها با وزن‌های performance/risk/consistency/activity
+│   ├── analysis/               # تحلیل معاملات و ساخت سیگنال
+│   ├── pipeline/service.py     # LiveSignalPipeline: ترکیب ingestion→analysis→signal
+│   ├── execution/              # موتور paper: engine.py (PaperExecutionEngine), models.py (PaperPortfolio/PaperPosition)
+│   ├── exchange/               # hyperliquid_testnet.py (کلاینت API هایپرلیکوئید)
+│   └── gateway/gateway.py      # گیت‌وی تلگرام
+├── workflow/report_workflow.py # گردش‌کار خودکار: مدیریت عمر ایجنت + ساخت گزارش HTML + ایمیل
+├── run_workflow.bat            # درایور اصلی کاربر: پنجره کنسول همیشه‌باز؛ هر N ساعت گزارش
+├── run_ui.bat                  # رابط Streamlit (ui/app.py)
+├── fix_venv.bat                # تعمیر خودکار محیط مجازی (تازه اضافه شده — بخش ۷)
+├── ui/app.py                   # رابط کاربری Streamlit
+├── config.yaml                 # تنظیمات اصلی (execution.mode: paper, risk limits, discovery, ranking)
+├── .env                        # (gitignored) گزارش ایمیلی — محلی کاربر، کار می‌کند
+├── .env.example                # الگوی متغیرهای محیطی
+├── requirements.txt            # وابستگی‌ها (بسته‌های شل >=)
+├── tests/                      # pytest (test_portfolio_monitoring.py, test_config_cli_stage18.py, ...)
+├── state/                      # agent_status.json (state/pid/mode) و paper_portfolio.json
+├── data/whale_agent.db         # دیتابیس محلی SQLite
+├── logs/agent_managed.log      # خروجی ایجنت ( traceback کرش‌ها اینجاست)
+├── reports/                    # گزارش‌های HTML
+├── Dockerfile, railway.toml, Procfile, DEPLOY.md   # آماده استقرار ابری (Railway + Neon) — هنوز deploy نشده
+├── CLAUDE.md                   # حافظه پروژه: قوانین پاسخ‌دهی فارسی/مرحله‌ای + خلاصه پروژه
+└── README.md
+```
+
+---
+
+## ۵. فایل‌های کلیدی
+
+### `run_workflow.bat` (درایور اصلی کاربر)
+
+```bat
+@echo off
+rem Hermes — paper agent + 6-hourly email reports (workflow)
+cd /d "%~dp0"
+".venv\Scripts\python.exe" -m pip install -q "sqlalchemy[asyncio]" >nul 2>&1
+".venv\Scripts\python.exe" workflow\report_workflow.py %*
+```
+
+### `workflow/report_workflow.py` — رفتار (خلاصه)
+
+- هر **۲ ساعت** (قابل تنظیم) یک گزارش HTML می‌سازد و با SMTP ایمیل می‌کند؛ «گزارش بعدی: ...» چاپ می‌کند.
+- `agent_process_alive()`: از `state/agent_status.json` (state==running و pid زنده) چک می‌کند؛ اگر ایجنت زنده نباشد با `python -m whale_agent.cli start` دوباره اجرا می‌کند.
+- خروجی ایجنت در `logs/agent_managed.log` نوشته می‌شود (subprocess با stdout مشترک).
+- آمار را از SQLite `data/whale_agent.db` می‌خواند.
+
+### `requirements.txt`
+
+```
+httpx>=0.28
+websockets>=15.0
+python-dotenv>=1.0
+pydantic>=2.0
+pydantic-settings>=2.0
+pyyaml>=6.0
+asyncpg>=0.29
+aiosqlite>=0.20
+sqlalchemy[asyncio]>=2.0
+alembic>=1.13
+numpy>=2.0
+pandas>=2.0
+loguru>=0.7
+tenacity>=8.0
+orjson>=3.10
+eth-account>=0.13
+msgpack>=1.0
+streamlit>=1.37
+```
+
+### `fix_venv.bat` (روی main کامیت شده — commit 8e5d972)
+
+اسکریپت تعمیر خودکار: حذف کل `.venv`، ساخت مجدد با `python -m venv`، upgrade pip، نصب requirements با ۳ تلاش (معمولی → index رسمی PyPI → `--prefer-binary`) و در پایان تست importهای حیاتی (pydantic, pydantic_core, orjson, greenlet, bitarray, sqlalchemy, aiosqlite, eth_account, streamlit, websockets, yaml, dotenv, loguru, pandas, numpy) و چاپ `[OK]` یا `[FAIL]`. متن کامل فایل در ریپو هست.
+
+---
+
+## ۶. تاریخچه کارهای انجام‌شده
+
+همه این‌ها قبلاً تحویل داده شده‌اند (کامیت‌های ریپو):
+
+1. **مراحل ۰ تا ۱۸ — هسته ایجنت:** ingestion (HTTP + WebSocket هایپرلیکوئید) → database (SQLAlchemy async) → discovery → ranking → analysis → سیگنال → اجرای paper → سیستم config → CLI.
+2. **موتور اجرای paper با ماندگاری:** PaperPortfolio/PaperPosition در `src/whale_agent/execution/`؛ پورتفولیو در `state/paper_portfolio.json` ذخیره/بازیابی می‌شود. تست: `tests/test_portfolio_monitoring.py`.
+3. **گیت‌وی تلگرام** (`src/whale_agent/gateway/gateway.py`).
+4. **رابط Streamlit** (`ui/app.py` + `run_ui.bat`).
+5. **گردش‌کار گزارش ایمیلی** (`workflow/report_workflow.py` + `run_workflow.bat`) — **کار می‌کند و ایمیل می‌رسد.**
+6. **زیرساخت استقرار ابری آماده ولی اجرا نشده:** Dockerfile، railway.toml، Procfile، DEPLOY.md (Railway + Neon Postgres).
+7. **حافظه پروژه** در `CLAUDE.md` (قوانین فارسی/مرحله‌ای + خلاصه وضعیت).
+
+---
+
+## ۷. وضعیت فعلی — مهم‌ترین بخش
+
+### چه چیزی کار می‌کند
+
+- گردش‌کار ایمیل و ساخت گزارش HTML ✅ (ایمیل‌ها با موفقیت ارسال می‌شوند)
+- ریپو گیت به‌روز است ✅ (آخرین کامیت: `fix_venv.bat`)
+- نصب کامل requirements روی **سرور من** (Python 3.12 + pip 26.2.1) بدون خطا انجام شد ✅ — پس مشکل از سیستم کاربر است، نه از پروژه.
+
+### مشکل جاری: محیط مجازی `.venv` سیستم کاربر خراب است
+
+**علائم:** ایجنت هر بار بالا می‌آید و حدود ۱۰ ثانیه بعد کرش می‌کند؛ `report_workflow` پیام «ایجنت در حال اجرا نبود؛ دوباره اجرا می‌شود» را تکرار می‌کند (هر ۱۰ ثانیه یک pid جدید).
+
+**زنجیره خطاها (به‌ترتیب زمانی):**
+
+1. `ImportError: cannot import name 'ArgsKwargs' from 'pydantic_core._pydantic_core' (unknown location)` → با `pip install --force-reinstall pydantic pydantic-core` موقتاً رد شد.
+2. `ModuleNotFoundError: No module named 'orjson.orjson'` → با force-reinstall orjson رد شد.
+3. `ImportError: The SQLAlchemy asyncio module requires that the Python 'greenlet' library is installed` (باید `sqlalchemy[asyncio]` نصب شود).
+4. تلاش نصب کامل دوباره: `pip install --force-reinstall --no-cache-dir -r requirements.txt` → **خطای ResolutionImpossible:** همه نسخه‌های eth-account به `bitarray>=2.4` وابسته‌اند و pip کاربر **هیچ نسخه‌ای از bitarray پیدا نمی‌کند.**
+
+**تحلیل:** نصب اولیه وابستگی‌ها هرگز سالم/کامل نشده (باینری‌های pydantic_core، orjson، greenlet خراب یا جاافتاده‌اند — الگوی «پکیج نصب هست ولی ماژول باینری‌اش پیدا نمی‌شود»). pip کاربر قدیمی است (25.0.1). روی سرور من با pip 26.2.1 همین requirements.txt بدون مشکل حل شد (bitarray 3.12.3، eth-account 0.14.0، pydantic 2.14.1، streamlit 1.66.1، numpy 2.5.4).
+
+**راه‌حل در دست اجرا: `fix_venv.bat`** (روی main کامیت و push شده).
+
+**گام بعدی که کاربر باید انجام دهد (به همین ترتیب، فقط یکی در هر پیام):**
+
+1. پنجره مشکی `run_workflow` را ببندد (دکمه ✕).
+2. در پوشه پروژه: `git pull`
+3. دابل‌کلیک روی `fix_venv.bat`؛ ۵ تا ۱۰ دقیقه صبر کند تا `[OK] Environment fixed successfully` ببیند (یا `[FAIL]` که متنش را کپی کند).
+4. اگر `[OK]`: دابل‌کلیک `run_workflow.bat` و چک کند که پیام «ایجنت در حال اجرا نبود» دیگر تکرار نشود.
+5. اگر باز هم خطا آمد: `powershell -Command "Get-Content logs\agent_managed.log -Tail 20"` و کپی خروجی.
+
+### نکات ریز
+
+- **متن فارسی در پنجره cmd برعکس/به‌هم نمایش داده می‌شود** — فقط ظاهر است (کدپیج کنسول ویندوز)، به ربط کار ایجنت ندارد؛ به آن نپرداز.
+- فایل‌های به‌ظاهر به‌دردنخور `=0.13` و `=1.0` در ریشه ریپو، به‌جا مانده از یک دستور قدیمی `pip install eth-account>=0.13` هستند که در cmd علامت `>` به‌عنوان redirect تفسیر شد — بی‌خطرند، بعداً می‌شود حذفشان کرد.
+- کاربر پنجره `run_workflow.bat` را **همیشه باز نگه می‌دارد؛** اگر ببندد ایجنت و گزارش‌ها می‌ایستند.
+- `state/agent_status.json` فایل وضعیت موقت اجراست؛ هر بار عوض می‌شود و جای کامیت ندارد (در .gitignore هست).
+
+---
+
+## ۸. نکات فنی برای ادامه کار
+
+- **پشته فناوری:** Python 3.12، SQLAlchemy 2 async، asyncpg (Postgres برای ابر) / aiosqlite (SQLite محلی)، pydantic 2، httpx، websockets، eth-account (امضای تراکنش Hyperliquid)، streamlit، loguru، tenacity.
+- **حالت اجرا:** `execution.mode: paper` در config.yaml. **production هرگز بدون اجازه صریح و خطی کاربر فعال نشود.**
+- **خواندن لاگ ایجنت:** در پوشه پروژه: `powershell -Command "Get-Content logs\agent_managed.log -Tail 20"`
+- **فایل‌های وضعیت:** `state/agent_status.json` (pid/state/mode)، `state/paper_portfolio.json` (پورتفولیوی paper).
+- **تست‌ها:** pytest روی `tests/`؛ روی سرور قبلی پاس می‌شدند.
+- **گیت:** من commit‌های انگلیسی می‌زدم و push می‌کردم؛ کاربر روی ماشینش `git pull` می‌گیرد. برای push از احراز هویت پلتفرم استفاده شد (`push origin HEAD:main`).
+- **گزارش ایمیلی:** هر ۲ ساعت (طبق لاگ خود workflow: «هر 2.0 ساعت | حداکثر گزارش: 12 | dry-run=False»)؛ فایل CLAUDE.md می‌گوید ۶ ساعت — عدد واقعی از تنظیمات اجراست.
+
+---
+
+## ۹. برنامه استقرار (انجام‌نشده)
+
+طبق `CLAUDE.md` و `DEPLOY.md`:
+
+- **یک نسخه ابری:** Railway (یا VPS) + Neon Postgres — `Dockerfile`، `railway.toml`، `Procfile` آماده‌اند؛ هنوز deploy نشده.
+- **یک نسخه محلی ویندوز:** همین که کاربر دارد (`run_workflow.bat` باز).
+- `DEPLOY.md` گام‌به‌گام Railway+Neon را دارد.
+
+---
+
+## ۱۰. اولویت کارهای بعدی (پیشنهاد)
+
+1. **حل مشکل `.venv` کاربر با `fix_venv.bat`** و تأیید پایداری ایجنت (پیام restart-loop نیاید، ایمیل گزارش بعدی برسد).
+2. اگر بعد از fix هم کرش ماند: خواندن traceback کامل از `logs/agent_managed.log` و ریشه‌یابی (احتمال خطای بعد از importها — DB، WebSocket و...).
+3. **استقرار نسخه ابری** (Railway + Neon) طبق DEPLOY.md.
+4. بهبودهای UI و گزارش‌ها درخواستی بعدی کاربر.
+
+---
+
+**نکته پایانی:** کاربر انسانی غیرحرفه‌ای، صبور و همکار است؛ چیزهایی که بگوید را کپی-پیست می‌کند و خروجی می‌فرستد. بهترین کمک: دستورهای دقیق کپی‌پذیر، یک مرحله در هر پیام، و حل فنی توسط خودت.
