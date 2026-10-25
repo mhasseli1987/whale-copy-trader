@@ -88,10 +88,17 @@ def valid_account():
     )
 
 
-def paper_gateway():
+def paper_gateway(equity: str = "10000"):
     reset_config()
     from whale_agent.execution.engine import PaperExecutionEngine
-    return ExecutionGateway(paper_engine=PaperExecutionEngine())
+
+    engine = PaperExecutionEngine()
+    # این تست به سرمایهٔ ۱۰٬۰۰۰ دلاری نیاز دارد و نباید به عدد داخل
+    # config.yaml (که برای کاربر ۱۰۰ دلار است) وابسته باشد.
+    engine.portfolio.equity_usd = Decimal(equity)
+    engine.portfolio.starting_equity_usd = Decimal(equity)
+    engine.portfolio.cash_usd = Decimal(equity)
+    return ExecutionGateway(paper_engine=engine)
 
 
 class StubLiveClient:

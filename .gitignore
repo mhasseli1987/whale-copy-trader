@@ -41,5 +41,25 @@ reports/
 .DS_Store
 Thumbs.db
 
+# Local site reporting token (never commit)
+.site_report_token
+
 # Notes (keep local)
 notes-private/
+
+# Desktop/Android build artifacts & signing material (never commit)
+dist/
+build/
+*.spec
+HermesUI.exe
+HermesScanner.apk
+android/build/
+hermes.keystore
+.keystore_pass
+.keystore_key_pass
+
+# توکن سایت برای کپی توسط کاربر
+SITE-TOKEN.txt
+
+# Android signing output
+*.idsig

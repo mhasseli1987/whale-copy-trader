@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>اسکنر میم‌کوین — Whale Copy Trader</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { font-family: Tahoma, "Segoe UI", sans-serif; background: #0d1117; color: #e6edf3; margin: 0; padding: 24px 16px; }
+.wrap { max-width: 980px; margin: 0 auto; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 6px; }
+.badge { background: rgba(31,111,235,.2); color: #58a6ff; border: 1px solid #1f6feb; border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+.card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 16px; margin-top: 16px; }
+button { background: #238636; color: #fff; border: 0; border-radius: 8px; padding: 10px 18px; font-size: 15px; cursor: pointer; font-family: inherit; }
+button.secondary { background: #21262d; border: 1px solid #30363d; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.row { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+.addr { font-family: Consolas, monospace; direction: ltr; text-align: left; background: #0d1117; border: 1px solid #30363d; border-radius: 8px; padding: 8px 10px; margin-top: 10px; word-break: break-all; font-size: 13px; }
+.muted { color: #8b949e; font-size: 13px; margin: 0; }
+.warn { color: #d29922; font-size: 13px; margin-top: 8px; }
+.err { color: #f85149; font-size: 13px; margin-top: 8px; }
+.ok { color: #3fb950; font-size: 13px; margin-top: 8px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-top: 12px; }
+.item { background: #0d1117; border: 1px solid #30363d; border-radius: 10px; padding: 12px; }
+.tag { font-size: 11px; color: #8b949e; }
+ul { margin: 8px 0 0; padding-right: 18px; color: #8b949e; font-size: 13px; line-height: 1.8; }
+code { direction: ltr; display: inline-block; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 1px 6px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>🪙 اسکنر میم‌کوین / Pump Finder</h1>
+  <span class="badge">فقط کشف و تحلیل — بدون ترید زنده</span>
+</header>
+
+<div class="card">
+  <h2>اتصال کیف پول Phantom</h2>
+  <p class="muted">
+    فقط <b>آدرس عمومی</b> ولت خوانده می‌شود. این صفحه هرگز seed phrase یا کلید خصوصی نمی‌خواهد
+    و هیچ تراکنشی را امضا نمی‌کند. اتصال فقط از دکمهٔ زیر و تأیید داخل افزونهٔ Phantom انجام می‌شود.
+  </p>
+  <div class="row">
+    <button id="connect">اتصال ولت Phantom</button>
+    <button id="disconnect" class="secondary" disabled>قطع اتصال</button>
+  </div>
+  <div id="addr" class="addr" hidden></div>
+  <div id="ok" class="ok" hidden></div>
+  <div id="warn" class="warn" hidden></div>
+  <div id="err" class="err" hidden></div>
+</div>
+
+<div class="card">
+  <h2>نتایج معاملات کاغذی</h2>
+  <p class="muted">گزارش زندهٔ ایجنت ۲۴ ساعته — از <code>/api/scanner</code> خوانده می‌شود (فقط کاغذی؛ هیچ سفارش واقعی نیست).</p>
+  <div id="scanner-summary" class="grid">
+    <div class="item"><b id="s-total">—</b><div class="tag">کل معاملات</div></div>
+    <div class="item"><b id="s-open">—</b><div class="tag">باز</div></div>
+    <div class="item"><b id="s-closed">—</b><div class="tag">بسته‌شده</div></div>
+    <div class="item"><b id="s-pnl">—</b><div class="tag">سود/زیان محقق‌شده (USD)</div></div>
+  </div>
+  <p class="tag" id="scanner-filter" style="direction:rtl">فیلتر فعال: —</p>
+  <div id="perf-summary" class="grid" style="margin-top:8px">
+    <div class="item"><b id="p-closed">—</b><div class="tag">معاملهٔ بسته‌شده</div></div>
+    <div class="item"><b id="p-wins">—</b><div class="tag">برد</div></div>
+    <div class="item"><b id="p-losses">—</b><div class="tag">باخت</div></div>
+    <div class="item"><b id="p-winrate">—</b><div class="tag">نرخ برد (٪)</div></div>
+    <div class="item"><b id="p-realized">—</b><div class="tag">سود محقق‌شده (USD)</div></div>
+    <div class="item"><b id="p-unrealized">—</b><div class="tag">سود شناور (USD)</div></div>
+  </div>
+  <p class="tag" id="cycle-info" hidden style="direction:rtl"></p>
+  <div id="scanner-error" class="err" hidden></div>
+  <div id="scanner-empty" class="warn" hidden>هنوز معامله‌ای باز نشده است.</div>
+  <table id="scanner-table" hidden style="width:100%;border-collapse:collapse;margin-top:12px;font-size:13px">
+    <thead>
+      <tr style="text-align:right;color:#8b949e">
+        <th style="padding:6px">نماد</th><th style="padding:6px">آدرس</th>
+        <th style="padding:6px">ورود</th><th style="padding:6px">مبلغ</th>
+        <th style="padding:6px">امتیاز</th><th style="padding:6px">وضعیت</th><th style="padding:6px">PnL</th>
+      </tr>
+    </thead>
+    <tbody id="scanner-rows"></tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>دسته‌های اسکنر</h2>
+  <div class="grid">
+    <div class="item"><b>New Pairs</b><div class="tag">جفت‌ارزهای تازهٔ ایجادشده</div></div>
+    <div class="item"><b>Final Stretch</b><div class="tag">نزدیک مهاجرت / bonding curve</div></div>
+    <div class="item"><b>Migrated</b><div class="tag">مهاجرت‌شده به مرحلهٔ بعد</div></div>
+    <div class="item"><b>Score 0–100</b><div class="tag">امتیاز خودکار همراه با دلیل</div></div>
+  </div>
+  <p class="warn">⚠ لولهٔ کشف واقعی هنوز وصل نیست؛ فیلترهای New Pair / Final / Migrate روی هر چرخهٔ ایجنت اعمال می‌شوند.</p>
+</div>
+
+<div class="card">
+  <h2>فیلترها (قابل تنظیم از UI)</h2>
+  <ul>
+    <li>سه پروفایل New Pair (سن ≤ ۱۱h · MC ≥ ۵۰۰۰ · bundle ≤ ۴۰٪ · insider ≤ ۲۰٪) · Final (سن ≤ ۶h · حجم/نقدینگی ≥ ۲۵۰۰ · MC ≥ ۲۵۰۰۰) · Migrate (fee ≥ ۵٪ · MC ≥ ۴۰۰۰۰)</li>
+    <li>B.Curve Min / Max</li>
+    <li>Search Keywords و Exclude Keywords</li>
+    <li>Audit Min / Max</li>
+    <li>$ Metrics — Market Cap، Liquidity، Volume، Buy/Sell Ratio و…</li>
+    <li>ساعت معاملاتی به وقت ایران (۶ بازه)</li>
+    <li>Socials — X / Telegram / Website / Discord</li>
+  </ul>
+  <p class="tag">
+    آستانه‌ها: Dev ≤ 7% · Sniper ≤ 3% · Insider ≤ 15% · کیف پول تکی ≤ 4% · Global Fee ≥ 4%
+  </p>
+</div>
+
+<div class="card">
+  <h2>وضعیت</h2>
+  <p class="muted">نسخهٔ آنلاین: همین صفحه · نسخهٔ محلی: <code>http://127.0.0.1:8787</code> — سلامت سرور: <code>/api/health</code></p>
+</div>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var addrBox = document.getElementById("addr");
+  var okBox = document.getElementById("ok");
+  var warnBox = document.getElementById("warn");
+  var errBox = document.getElementById("err");
+  var connectBtn = document.getElementById("connect");
+  var disconnectBtn = document.getElementById("disconnect");
+
+  function provider() {
+    var p = window.phantom && window.phantom.solana;
+    return p && p.isPhantom ? p : null;
+  }
+  function hide(el) { el.hidden = true; }
+  function show(el) { el.hidden = false; }
+
+  function showAddress(pubkey) {
+    addrBox.textContent = pubkey;
+    show(addrBox);
+    hide(errBox);
+    hide(warnBox);
+    okBox.textContent = "ولت متصل است — فقط نمایش آدرس عمومی؛ هیچ امضایی انجام نمی‌شود.";
+    show(okBox);
+    connectBtn.disabled = true;
+    disconnectBtn.disabled = false;
+  }
+  function clearAddress() {
+    hide(addrBox);
+    hide(okBox);
+    addrBox.textContent = "";
+    connectBtn.disabled = false;
+    disconnectBtn.disabled = true;
+  }
+
+  connectBtn.addEventListener("click", function () {
+    hide(errBox);
+    var p = provider();
+    if (!p) {
+      errBox.textContent = "افزونه Phantom پیدا نشد. آن را از phantom.app نصب کنید و صفحه را رفرش کنید.";
+      show(errBox);
+      return;
+    }
+    var result = p.connect();
+    Promise.resolve(result).then(function (resp) {
+      showAddress(resp.publicKey.toString());
+    }).catch(function (e) {
+      errBox.textContent = "اتصال انجام نشد: " + (e && e.message ? e.message : String(e));
+      show(errBox);
+    });
+  });
+
+  disconnectBtn.addEventListener("click", function () {
+    var p = provider();
+    clearAddress();
+    if (!p) { return; }
+    Promise.resolve(p.disconnect()).catch(function () { /* ولت قبلاً قطع شده */ });
+  });
+
+  var existing = provider();
+  if (existing && existing.publicKey) {
+    showAddress(existing.publicKey.toString());
+  } else if (!existing) {
+    warnBox.textContent = "افزونه Phantom در این مرورگر دیده نشد؛ برای اتصال، افزونه لازم است.";
+    show(warnBox);
+  }
+
+  // ---- گزارش نتایج معاملات کاغذی (فقط خواندنی) ----
+  function renderScanner() {
+    fetch("/api/scanner")
+      .then(function (resp) { return resp.json().then(function (body) { return { ok: resp.ok, body: body }; }); })
+      .then(function (data) {
+        var box = document.getElementById("scanner-error");
+        if (!data.ok || data.body.error) {
+          box.textContent = "خطا در خواندن گزارش: " + (data.body.error || data.body);
+          show(box);
+          return;
+        }
+        hide(box);
+        var s = data.body.summary || {};
+        var f = data.body.filters;
+        var fbox = document.getElementById("scanner-filter");
+        if (!f) {
+          fbox.textContent = "فیلتر فعال: غیرفعال (off)";
+        } else {
+          var parts = [];
+          if (f.age_max_hours != null) { parts.push("سن ≤ " + f.age_max_hours + "h"); }
+          if (f.market_cap_usd_min != null) { parts.push("MC ≥ " + f.market_cap_usd_min); }
+          if (f.liquidity_usd_min != null) { parts.push("نقدینگی ≥ " + f.liquidity_usd_min); }
+          if (f.volume_usd_min != null) { parts.push("حجم ≥ " + f.volume_usd_min); }
+          if (f.fees_pct_min != null) { parts.push("کارمزد ≥ " + f.fees_pct_min + "%"); }
+          if (f.at_least_one_social) { parts.push("حداقل یک شبکهٔ اجتماعی"); }
+          fbox.textContent = "فیلتر فعال: " + f.name + (parts.length ? " — " + parts.join(" · ") : "");
+        }
+        var perf = data.body.performance || {};
+        document.getElementById("p-closed").textContent = perf.closed == null ? "—" : perf.closed;
+        document.getElementById("p-wins").textContent = perf.wins == null ? "—" : perf.wins;
+        document.getElementById("p-losses").textContent = perf.losses == null ? "—" : perf.losses;
+        document.getElementById("p-winrate").textContent = perf.win_rate_pct == null ? "—" : perf.win_rate_pct;
+        document.getElementById("p-realized").textContent = perf.realized_pnl_usd == null ? "—" : Number(perf.realized_pnl_usd).toFixed(2);
+        var un = data.body.open_unrealized_pnl_usd;
+        document.getElementById("p-unrealized").textContent = un == null ? "—" : Number(un).toFixed(2);
+        var lc = data.body.last_cycle;
+        var cbox = document.getElementById("cycle-info");
+        if (lc) {
+          cbox.hidden = false;
+          var skips = (lc.skipped || []).slice(0, 8).map(function (x) { return x.detail; });
+          cbox.textContent = "آخرین چرخه: دیده " + lc.candidates_seen
+            + " · باز " + (lc.opened || []).length + " · بسته " + (lc.closed || []).length
+            + (skips.length ? " · ردشدگی: " + skips.join(" | ") : "");
+        } else {
+          cbox.hidden = true;
+        }
+        document.getElementById("s-total").textContent = s.total;
+        document.getElementById("s-open").textContent = s.open;
+        document.getElementById("s-closed").textContent = s.closed;
+        document.getElementById("s-pnl").textContent = Number(s.realized_pnl_usd || 0).toFixed(2);
+        var rows = data.body.trades || [];
+        var table = document.getElementById("scanner-table");
+        var empty = document.getElementById("scanner-empty");
+        if (!rows.length) { table.hidden = true; show(empty); return; }
+        hide(empty);
+        table.hidden = false;
+        document.getElementById("scanner-rows").innerHTML = rows.map(function (t) {
+          return "<tr style=\"border-top:1px solid #30363d\">"
+            + "<td style=\"padding:6px\">" + (t.symbol || "—") + "</td>"
+            + "<td style=\"padding:6px;direction:ltr;text-align:left;font-family:monospace\">" + t.address + "</td>"
+            + "<td style=\"padding:6px;direction:ltr\">" + t.entry_price + "</td>"
+            + "<td style=\"padding:6px;direction:ltr\">" + t.size_usd + "</td>"
+            + "<td style=\"padding:6px\">" + t.score + "</td>"
+            + "<td style=\"padding:6px\">" + (t.status === "open" ? "باز" : "بسته") + "</td>"
+            + "<td style=\"padding:6px;direction:ltr\">" + (t.pnl_usd === null ? "—" : t.pnl_usd) + "</td>"
+            + "</tr>";
+        }).join("");
+      })
+      .catch(function (e) {
+        var box = document.getElementById("scanner-error");
+        box.textContent = "خطا در اتصال به گزارش: " + e;
+        show(box);
+      });
+  }
+  renderScanner();
+  setInterval(renderScanner, 15000);
+})();
+</script>
+</body>
+</html>
