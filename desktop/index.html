@@ -39,16 +39,18 @@ code { direction: ltr; display: inline-block; background: #0d1117; border: 1px s
 </header>
 
 <div class="card">
-  <h2>اتصال کیف پول Phantom</h2>
+  <h2>اتصال کیف پول (متامسک، تراست، Brave، Rabby، کوین‌بیس و…)</h2>
   <p class="muted">
-    فقط <b>آدرس عمومی</b> ولت خوانده می‌شود. این صفحه هرگز seed phrase یا کلید خصوصی نمی‌خواهد
-    و هیچ تراکنشی را امضا نمی‌کند. اتصال فقط از دکمهٔ زیر و تأیید داخل افزونهٔ Phantom انجام می‌شود.
+    فقط <b>آدرس عمومی</b> ولت خوانده می‌شود. این صفحه هرگز seed phrase یا کلید خصوصی نمی‌خواهد.
+    اتصال از دکمهٔ زیر و تأیید داخل افزونهٔ کیف پول انجام می‌شود.
   </p>
   <div class="row">
-    <button id="connect">اتصال ولت Phantom</button>
+    <button id="connect">اتصال کیف پول</button>
     <button id="disconnect" class="secondary" disabled>قطع اتصال</button>
   </div>
   <div id="addr" class="addr" hidden></div>
+  <div id="balance" class="addr" hidden></div>
+  <p class="tag" style="margin-top:8px">برای معاملهٔ واقعی، کلید API هایپرلیکوید لازم است (مرحلهٔ بعد)؛ در این نسخه فقط نمایش ولت است.</p>
   <div id="ok" class="ok" hidden></div>
   <div id="warn" class="warn" hidden></div>
   <div id="err" class="err" hidden></div>
@@ -131,62 +133,123 @@ code { direction: ltr; display: inline-block; background: #0d1117; border: 1px s
   var connectBtn = document.getElementById("connect");
   var disconnectBtn = document.getElementById("disconnect");
 
-  function provider() {
+  var ARBITRUM_USDC = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831";
+  var RPC_ARBITRUM = "https://arb1.arbitrum.io/rpc";
+  var balBox = document.getElementById("balance");
+
+  function ethereum() {
+    return window.ethereum ? window.ethereum : null;
+  }
+  function solana() {
     var p = window.phantom && window.phantom.solana;
     return p && p.isPhantom ? p : null;
   }
-  function hide(el) { el.hidden = true; }
-  function show(el) { el.hidden = false; }
-
-  function showAddress(pubkey) {
-    addrBox.textContent = pubkey;
+  function formatUsdc(raw) {
+    try {
+      return (Number(raw) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 });
+    } catch (e) {
+      return null;
+    }
+  }
+  function readEthereumBalance(addr) {
+    var payload = {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "eth_call",
+      params: [
+        { to: ARBITRUM_USDC, data: "0x70a08231000000000000000000000000" + addr.slice(2).toLowerCase() },
+        "latest"
+      ]
+    };
+    return fetch(RPC_ARBITRUM, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        return data && data.result ? formatUsdc(data.result) : null;
+      })
+      .catch(function () { return null; });
+  }
+  function showConnected(address, label, balanceText) {
+    addrBox.textContent = address;
     show(addrBox);
     hide(errBox);
     hide(warnBox);
-    okBox.textContent = "ولت متصل است — فقط نمایش آدرس عمومی؛ هیچ امضایی انجام نمی‌شود.";
+    okBox.textContent = label;
     show(okBox);
+    if (balanceText) {
+      balBox.textContent = balanceText;
+      show(balBox);
+    } else {
+      hide(balBox);
+    }
     connectBtn.disabled = true;
     disconnectBtn.disabled = false;
   }
   function clearAddress() {
     hide(addrBox);
     hide(okBox);
+    hide(balBox);
     addrBox.textContent = "";
+    balBox.textContent = "";
     connectBtn.disabled = false;
     disconnectBtn.disabled = true;
   }
 
   connectBtn.addEventListener("click", function () {
     hide(errBox);
-    var p = provider();
-    if (!p) {
-      errBox.textContent = "افزونه Phantom پیدا نشد. آن را از phantom.app نصب کنید و صفحه را رفرش کنید.";
+    var e = ethereum();
+    if (e) {
+      e.request({ method: "eth_requestAccounts" })
+        .then(function (accounts) {
+          var addr = accounts && accounts[0];
+          if (!addr) { return; }
+          readEthereumBalance(addr).then(function (bal) {
+            showConnected(
+              addr,
+              "اتصال انجام شد — فقط نمایش آدرس عمومی؛ هیچ امضایی انجام نمی‌شود.",
+              bal ? "موجودی USDC روی Arbitrum: " + bal : "موجودی USDC روی Arbitrum: خوانده نشد"
+            );
+          });
+        })
+        .catch(function (err) {
+          errBox.textContent = "اتصال انجام نشد: " + (err && err.message ? err.message : String(err));
+          show(errBox);
+        });
+      return;
+    }
+    var s = solana();
+    if (!s) {
+      errBox.textContent = "افزونهٔ کیف پول پیدا نشد. متامسک، تراست ولت یا Brave را نصب کنید و رفرش کنید.";
       show(errBox);
       return;
     }
-    var result = p.connect();
-    Promise.resolve(result).then(function (resp) {
-      showAddress(resp.publicKey.toString());
-    }).catch(function (e) {
-      errBox.textContent = "اتصال انجام نشد: " + (e && e.message ? e.message : String(e));
-      show(errBox);
-    });
+    Promise.resolve(s.connect())
+      .then(function (resp) {
+        showConnected(
+          resp.publicKey.toString(),
+          "اتصال فقط برای نمایش آدرس عمومی؛ هیچ امضایی انجام نمی‌شود.",
+          null
+        );
+      })
+      .catch(function (err) {
+        errBox.textContent = "اتصال انجام نشد: " + (err && err.message ? err.message : String(err));
+        show(errBox);
+      });
   });
 
   disconnectBtn.addEventListener("click", function () {
-    var p = provider();
     clearAddress();
-    if (!p) { return; }
-    Promise.resolve(p.disconnect()).catch(function () { /* ولت قبلاً قطع شده */ });
+    var s = solana();
+    if (s) {
+      Promise.resolve(s.disconnect()).catch(function () { /* ولت قبلاً قطع شده */ });
+    }
   });
 
-  var existing = provider();
-  if (existing && existing.publicKey) {
-    showAddress(existing.publicKey.toString());
-  } else if (!existing) {
-    warnBox.textContent = "افزونه Phantom در این مرورگر دیده نشد؛ برای اتصال، افزونه لازم است.";
-    show(warnBox);
-  }
+  warnBox.textContent = "اتصال کیف پول برای نمایش آدرس و موجودی است؛ برای معاملهٔ واقعی کلید API هایپرلیکوید لازم است.";
+  show(warnBox);
 
   // ---- گزارش نتایج معاملات کاغذی (فقط خواندنی) ----
   function renderScanner() {
