@@ -187,8 +187,14 @@ class WebSocketListener:
             data = msg.get("data", {})
             
             if channel == "userFills" or channel == "trades":
-                # data is a list of fills
-                fills = data if isinstance(data, list) else [data]
+                if channel == "userFills" and isinstance(data, dict):
+                    # userFills payload: {"isSnapshot": bool, "user": "0x...", "fills": [...]}
+                    ws_user = data.get("user", "")
+                    raw_fills = data.get("fills") or []
+                    fills = [dict(f, user=ws_user) for f in raw_fills] if ws_user else raw_fills
+                else:
+                    # "trades" channel: data is a list of fills
+                    fills = data if isinstance(data, list) else [data]
                 for fill in fills:
                     trade = self._normalize_fill(fill)
                     if trade:

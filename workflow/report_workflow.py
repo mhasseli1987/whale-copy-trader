@@ -492,7 +492,7 @@ def send_email(subject: str, html_body: str, plain: str) -> None:
 
 def report_once(dry_run: bool, counter: int, total: int) -> bool:
     """Build + save + send one report. Returns True when the email was sent."""
-    ensure_agent()
+    # Agent management stays in main(): --no-agent must never spawn a second agent
     stats = collect_stats()
     delta = deltas(stats)
     html = build_html(stats, delta)
