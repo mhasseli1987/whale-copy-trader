@@ -418,6 +418,19 @@ def build_html(stats: Dict[str, Any], delta: Dict[str, Any]) -> str:
 
     logs = "\n".join(stats["log_tail"]) or "(هنوز لاگی ثبت نشده است)"
 
+    # دکمه بستن همه — فقط وقتی CONTROL_URL در .env تنظیم شده باشد (VPS)
+    control_url = os.environ.get("CONTROL_URL", "").strip()
+    close_btn = ""
+    if control_url:
+        close_btn = (
+            f'<div style="margin:18px 0;text-align:center">'
+            f'<a href="{control_url}" style="display:inline-block;background:#da3633;color:#fff;'
+            f'text-decoration:none;font-weight:bold;font-size:15px;padding:14px 28px;'
+            f'border-radius:10px">🔴 بستن همه معاملات باز</a>'
+            f'<div style="color:#8b9bb4;font-size:11.5px;margin-top:6px">'
+            f'با قیمت لحظه‌ای می‌بندد؛ ایجنت خودش ادامه می‌دهد.</div></div>'
+        )
+
     return f"""<!doctype html><html lang="fa"><head><meta charset="utf-8">
 <title>گزارش کپی‌ترید نهنگ‌ها</title>{CSS}</head><body><div class="wrap">
 <h1>🐋 گزارش خودکار کپی‌ترید نهنگ‌ها</h1>
@@ -427,6 +440,7 @@ def build_html(stats: Dict[str, Any], delta: Dict[str, Any]) -> str:
 {delta_html}
 {table(stats['closed'], 'معاملات بسته‌شده')}
 {table(stats['open'], 'پوزیشن‌های باز')}
+{close_btn}
 <h2>آخرین رویدادها</h2><pre>{logs}</pre>
 <div class="note">⚠️ این گزارش مربوط به حالت <b>آزمایشی (paper)</b> است؛ یعنی معامله‌ها
 شبیه‌سازی می‌شوند و پول واقعی جابه‌جا نمی‌شود. معامله واقعی در این نسخه عمداً غیرفعال است.</div>
